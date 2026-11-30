@@ -110,6 +110,124 @@ def load_example():
     st.session_state.review_body = body
 
 
+def metric_bar_chart(table, metric):
+    """One horizontal bar per model for a single comparison metric."""
+    plot = table[['Model', metric]].dropna().rename(columns={metric: 'Score'})
+    plot['Group'] = [
+        'Baseline' if name.startswith('Majority-class baseline') else 'Model' for name in plot['Model']
+    ]
+    order = plot.sort_values(['Score', 'Model'], ascending=[False, True])['Model'].tolist()
+    encoding = {
+        'y': alt.Y(
+            'Model:N',
+            sort=order,
+            title=None,
+            axis=alt.Axis(labelLimit=420, labelOverlap=False),
+        ),
+        'x': alt.X(
+            'Score:Q',
+            title=None,
+            scale=alt.Scale(domain=[0, 1.18]),
+            axis=alt.Axis(values=[0, 0.2, 0.4, 0.6, 0.8, 1.0], format='.1f'),
+        ),
+        'tooltip': [alt.Tooltip('Model:N'), alt.Tooltip('Score:Q', title=metric, format='.3f')],
+    }
+    show_legend = 'Baseline' in set(plot['Group'])
+    bars = (
+        alt.Chart(plot)
+        .mark_bar()
+        .encode(
+            color=alt.Color(
+                'Group:N',
+                title=None,
+                scale=alt.Scale(domain=['Model', 'Baseline'], range=['#4C78A8', '#B8B8B8']),
+                legend=alt.Legend(orient='bottom') if show_legend else None,
+            ),
+            **encoding,
+        )
+    )
+    labels = alt.Chart(plot).mark_text(align='left', dx=6).encode(text=alt.Text('Score:Q', format='.3f'), **encoding)
+    return (bars + labels).properties(height=max(240, 42 * len(plot)))
+
+
+SCORE_METRICS = ['Precision', 'Recall', 'F1']
+
+
+def class_score_chart(class_table):
+    """Grouped bars for precision, recall, and F1. Support stays in the axis label."""
+    plot = class_table.melt(id_vars=['Sentiment', 'Support'], value_vars=SCORE_METRICS,
+                            var_name='Metric', value_name='Score')
+    plot['Class'] = [f'{sentiment} ({int(support):,})' for sentiment, support in zip(plot['Sentiment'], plot['Support'])]
+    class_order = list(dict.fromkeys(plot['Class']))
+    encoding = {
+        'x': alt.X('Class:N', sort=class_order, title=None, axis=alt.Axis(labelAngle=0)),
+        'y': alt.Y(
+            'Score:Q',
+            title=None,
+            scale=alt.Scale(domain=[0, 1.18]),
+            axis=alt.Axis(values=[0, 0.2, 0.4, 0.6, 0.8, 1.0], format='.1f'),
+        ),
+        'xOffset': alt.XOffset('Metric:N', sort=SCORE_METRICS),
+        'tooltip': [
+            alt.Tooltip('Sentiment:N'),
+            alt.Tooltip('Metric:N'),
+            alt.Tooltip('Score:Q', format='.3f'),
+            alt.Tooltip('Support:Q', title='Test reviews', format=','),
+        ],
+    }
+    bars = (
+        alt.Chart(plot)
+        .mark_bar()
+        .encode(
+            color=alt.Color(
+                'Metric:N',
+                sort=SCORE_METRICS,
+                title=None,
+                scale=alt.Scale(range=['#4C78A8', '#F58518', '#54A24B']),
+                legend=alt.Legend(orient='bottom'),
+            ),
+            **encoding,
+        )
+    )
+    labels = alt.Chart(plot).mark_text(dy=-10, fontSize=12).encode(text=alt.Text('Score:Q', format='.3f'), **encoding)
+    return (bars + labels).properties(height=320)
+
+
+def confusion_heatmap(matrix):
+    """Counts with actual labels on the rows and predicted labels on the columns."""
+    order = [label.title() for label in LABELS]
+    records = [
+        {'Actual': actual.title(), 'Predicted': predicted.title(),
+         'Reviews': int(matrix[actual_index][predicted_index])}
+        for actual_index, actual in enumerate(LABELS)
+        for predicted_index, predicted in enumerate(LABELS)
+    ]
+    plot = pd.DataFrame(records)
+    midpoint = float(plot['Reviews'].max()) / 2
+    base = alt.Chart(plot).encode(
+        x=alt.X('Predicted:N', sort=order, title='Predicted', axis=alt.Axis(labelAngle=0)),
+        y=alt.Y('Actual:N', sort=order, title='Actual'),
+        tooltip=[
+            alt.Tooltip('Actual:N'),
+            alt.Tooltip('Predicted:N'),
+            alt.Tooltip('Reviews:Q', format=','),
+        ],
+    )
+    heat = base.mark_rect(stroke='white', strokeWidth=2).encode(
+        color=alt.Color(
+            'Reviews:Q',
+            title='Reviews',
+            scale=alt.Scale(scheme='blues', domain=[0, int(plot['Reviews'].max())]),
+            legend=alt.Legend(orient='right', format=',.0f'),
+        ),
+    )
+    labels = base.mark_text(fontSize=14).encode(
+        text=alt.Text('Reviews:Q', format=','),
+        color=alt.condition(alt.datum.Reviews > midpoint, alt.value('white'), alt.value('#1a1a1a')),
+    )
+    return (heat + labels).properties(width=480, height=300)
+
+
 st.set_page_config(page_title='Omega Review Sentiment', layout='wide')
 st.title('Amazon Food Review Sentiment')
 st.caption('CSE 3521 · Group Omega')
@@ -188,9 +306,13 @@ with comparison_tab:
                          'Test macro-F1': report['macro avg']['f1-score'],
                          'Neutral F1': report['neutral']['f1-score']})
         table = pd.DataFrame(rows).sort_values('Validation macro-F1', ascending=False, na_position='last')
-        st.dataframe(table.style.format({column: '{:.3f}' for column in table.columns if column != 'Model'},
-                                        na_rep='—'), hide_index=True, width='stretch')
-        st.caption('The best model is selected using validation macro-F1. All other scores use the test set.')
+        metric_names = [column for column in table.columns if column != 'Model']
+        metric_tabs = st.tabs(metric_names)
+        for metric_tab, metric in zip(metric_tabs, metric_names):
+            with metric_tab:
+                st.altair_chart(metric_bar_chart(table, metric), width='stretch')
+        st.caption('Each tab is one metric, sorted from highest to lowest. '
+                   'The best model is selected using validation macro-F1. All other scores use the test set.')
 
         choices = [*models, *(['Majority-class baseline'] if baseline else [])]
         selected = st.selectbox('Inspect test results for', choices)
@@ -202,12 +324,11 @@ with comparison_tab:
              'Recall': selected_report[label]['recall'], 'F1': selected_report[label]['f1-score'],
              'Support': selected_report[label]['support']} for label in LABELS
         ])
-        st.dataframe(class_table.style.format({'Precision': '{:.3f}', 'Recall': '{:.3f}', 'F1': '{:.3f}'}),
-                     hide_index=True, width='stretch')
+        st.altair_chart(class_score_chart(class_table), width='stretch')
+        st.caption('Each group is one sentiment. The number under the name is how many test reviews have that label.')
         st.markdown('**Confusion matrix**')
-        matrix = pd.DataFrame(selected_matrix, index=[f'Actual {label}' for label in LABELS],
-                              columns=[f'Predicted {label}' for label in LABELS])
-        st.dataframe(matrix, width='stretch')
+        st.altair_chart(confusion_heatmap(selected_matrix), width='content')
+        st.caption('Rows are the true label and columns are the predicted label. Darker cells contain more reviews.')
 
 with overview_tab:
     st.subheader('Data overview')
