@@ -97,6 +97,8 @@ smoothing on TF-IDF than on counts. With the earlier alpha grid (0.1 to 10)
 TF-IDF looked far worse than Bag of Words; with small alpha the two are close.
 
 ## Streamlit App
+**Live app:** <https://omega3521-63vkkswjncvfwaywsebfbb.streamlit.app/> (Streamlit Community Cloud, deployed from `main`).
+
 Install dependencies with `pip install -r requirements.txt`, then run
 `streamlit run app.py` from the repository root. The app has three tabs:
 
@@ -173,7 +175,7 @@ of `scripts/compare_models.py`).
 4. **Run the app:** `streamlit run app.py`. The saved models in `models/` are
    loaded directly, so the app does not retrain anything.
 
-Live app URL: pending deployment.
+Live app URL: <https://omega3521-63vkkswjncvfwaywsebfbb.streamlit.app/>
 
 ## Milestone 3
 
