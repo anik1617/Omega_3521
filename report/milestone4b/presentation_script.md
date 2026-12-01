@@ -18,7 +18,7 @@ This is useful because a lot of feedback, like comments and emails, comes with n
 
 We took a random sample of 50,000 reviews from the Amazon Fine Food dataset. After we removed repeated reviews we had 46,344.
 
-Look at how uneven the classes are. 78% of the reviews are positive and only 7% are neutral. A model that says "positive" every single time gets 78% accuracy without learning anything.
+The classes are very uneven. 78% of the reviews are positive and only 7% are neutral. A model that says "positive" every single time gets 78% accuracy without learning anything.
 
 So we rank our models by macro-F1, which counts each class equally. Every model is scored on the same 9,269 test reviews. Lianyu will show the app.
 
@@ -70,7 +70,7 @@ All three came out below plain Naive Bayes. Aniket will finish with our limits a
 
 ## Aniket (4:15 to 4:50, slides 8 and 9)
 
-Here is what our project can't do yet.
+Our project has four limits.
 
 Neutral is weak. Even DistilBERT gets fewer than half of the neutral reviews right. Our labels come from stars, and a three-star review can read as positive or negative, so some of the error is in the labels. All our numbers come from one sample and one split, so we have no error bars. And DistilBERT needs a GPU to train in reasonable time.
 
